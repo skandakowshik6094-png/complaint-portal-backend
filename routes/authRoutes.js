@@ -5,6 +5,18 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
+const { protect } = require('../middleware/authMiddleware');
+
+// The browser crops and re-encodes the photo before sending it.
+function validPhoto(photo) {
+  if (photo === '') return true;
+  if (typeof photo !== 'string' || photo.length > 85000 ||
+      !/^data:image\/jpeg;base64,[a-z0-9+/]+={0,2}$/i.test(photo)) return false;
+  const bytes = Buffer.from(photo.split(',')[1], 'base64');
+  return bytes.length > 100 && bytes.readUInt16BE(0) === 0xffd8 &&
+    bytes.readUInt16BE(bytes.length - 2) === 0xffd9;
+}
+
 const generateToken = (id) =>
   jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' });
 
@@ -13,7 +25,8 @@ router.post('/register', async (req, res) => {
   if (Object.keys(errors).length) {
     return res.status(400).json({ message: Object.values(errors)[0], errors });
   }
-  const { name, email, password, phone } = req.body;
+  const { name, email, password, phone, photo = '' } = req.body;
+  if (!validPhoto(photo)) return res.status(400).json({ message: 'Invalid profile photo.' });
 
   try {
     const exists = await User.findOne({ email });
@@ -29,14 +42,16 @@ router.post('/register', async (req, res) => {
       name,
       email,
       password: hashed,
-      phone
+      phone,
+      photo
     });
 
     res.json({
       token: generateToken(user._id),
       user: {
         name: user.name,
-        role: user.role
+        role: user.role,
+        photo: user.photo || ''
       }
     });
 
@@ -51,7 +66,7 @@ router.post('/login', async (req, res) => {
   const { email, password } = req.body;
 
   try {
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).select('+photo');
 
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(400).json({
@@ -63,7 +78,8 @@ router.post('/login', async (req, res) => {
       token: generateToken(user._id),
       user: {
         name: user.name,
-        role: user.role
+        role: user.role,
+        photo: user.photo || ''
       }
     });
 
@@ -72,6 +88,15 @@ router.post('/login', async (req, res) => {
       message: err.message
     });
   }
+});
+
+router.put('/profile-photo', protect, async (req, res) => {
+  if (!req.user) return res.status(401).json({ message: 'Please log in again.' });
+  const photo = req.body?.photo;
+  if (!validPhoto(photo)) return res.status(400).json({ message: 'Invalid profile photo.' });
+  const updated = await User.findByIdAndUpdate(req.user._id, { $set: { photo } });
+  if (!updated) return res.status(404).json({ message: 'Account no longer exists.' });
+  res.json({ photo });
 });
 
 module.exports = router;

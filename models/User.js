@@ -6,6 +6,7 @@ const userSchema = new mongoose.Schema({
   password: { type: String, required: true },
   role:     { type: String, enum: ['user', 'authority'], default: 'user' },
   phone:    { type: String },
+  photo:    { type: String, select: false, maxlength: 85000 },
   resetOTP:        { type: String },
   resetOTPExpiry:  { type: Date },
 }, { timestamps: true });
