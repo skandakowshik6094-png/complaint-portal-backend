@@ -92,6 +92,7 @@ router.post('/login', async (req, res) => {
 
 router.put('/profile-photo', protect, async (req, res) => {
   if (!req.user) return res.status(401).json({ message: 'Please log in again.' });
+  if (req.user.role !== 'user') return res.status(403).json({ message: 'Citizen accounts only.' });
   const photo = req.body?.photo;
   if (!validPhoto(photo)) return res.status(400).json({ message: 'Invalid profile photo.' });
   const updated = await User.findByIdAndUpdate(req.user._id, { $set: { photo } });
