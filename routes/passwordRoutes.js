@@ -1,3 +1,4 @@
+const { notifyReset } = require('../config/sms');
 const express = require('express');
 console.log('PASSWORD ROUTES LOADED');
 const router = express.Router();
@@ -61,7 +62,8 @@ router.post('/reset-password', async (req, res) => {
     user.resetOTPExpiry = undefined;
     await user.save();
 
-    res.json({ message: 'Password reset successfully!' });
+    const smsStatus = await notifyReset(user.phone);
+    res.json({ message: 'Password reset successfully!', smsStatus });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

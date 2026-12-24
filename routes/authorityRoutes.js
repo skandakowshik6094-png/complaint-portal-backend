@@ -1,3 +1,4 @@
+const { notifyAssignment } = require('../config/sms');
 const express = require('express'); 
 const router = express.Router(); 
 const Complaint = require('../models/Complaint'); 
@@ -49,7 +50,7 @@ const sendWorkerEmail = async (worker, complaint, deadline) => {
  
             <!-- Complaint Details --> 
             <div style="background: white; padding: 18px; border-radius: 10px; border-left: 4px solid #1B4332; margin: 20px 0;"> 
-              <h3 style="margin: 0 0 12px 0; color: #1B4332; font-size: 16px;">📋 Complaint Details</h3> 
+              <h3 style="margin: 0 0 12px 0; color: #1B4332; font-size: 16px;">📋 Complaint Details #${String(complaint._id).slice(-8).toUpperCase()}</h3> 
               <table style="width: 100%; border-collapse: collapse;"> 
                 <tr> 
                   <td style="padding: 6px 0; color: #888; font-size: 13px; width: 35%;">Title</td> 
@@ -155,21 +156,18 @@ router.put('/assign/:id', protect, authorityOnly, async (req, res) => {
       .populate('user', 'name email phone') 
       .populate('assignedWorker', 'name phone email department'); 
  
-    // Send email if worker has email 
-    let emailSent = false; 
-    if (worker.email) { 
-      emailSent = await sendWorkerEmail(worker, complaint, complaintDeadline); 
-    } 
- 
-    res.json({ 
-      complaint, 
-      emailSent, 
-      message: emailSent 
-        ? `Worker assigned and email sent to ${worker.email}!` 
-        : worker.email 
-        ? 'Worker assigned but email failed!' 
-        : 'Worker assigned! (No email on file)', 
-    }); 
+    if (!complaint) return res.status(404).json({ message: 'Complaint not found' });
+    const [emailSent, smsStatus] = await Promise.all([
+      worker.email ? sendWorkerEmail(worker, complaint, complaintDeadline) : false,
+      notifyAssignment(worker, complaint),
+    ]);
+    const emailStatus = emailSent ? 'Email sent.' : worker.email ? 'Email failed.' : 'No email on file.';
+    res.json({
+      complaint,
+      emailSent,
+      smsStatus,
+      message: 'Worker assigned. ' + emailStatus,
+    });
   } catch (err) { 
     res.status(500).json({ message: err.message }); 
   } 
