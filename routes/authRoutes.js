@@ -1,3 +1,4 @@
+const registrationErrors = require('../registration');
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
@@ -8,6 +9,10 @@ const generateToken = (id) =>
   jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' });
 
 router.post('/register', async (req, res) => {
+  const errors = registrationErrors(req.body || {});
+  if (Object.keys(errors).length) {
+    return res.status(400).json({ message: Object.values(errors)[0], errors });
+  }
   const { name, email, password, phone } = req.body;
 
   try {
@@ -17,37 +22,6 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({
         message: 'Email already exists'
       });
-
-    // Email format validation
-    const emailRegex =
-      /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[A-Za-z]{2,}$/;
-
-    if (!emailRegex.test(email)) {
-      return res.status(400).json({
-        message: 'Please enter a valid email address'
-      });
-    }
-
-    // Password validation
-    const passwordRegex =
-      /^(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*(),.?":{}|<>])[A-Za-z\d!@#$%^&*(),.?":{}|<>]{8,}$/;
-
-    if (!passwordRegex.test(password)) {
-      return res.status(400).json({
-        message:
-          'Password must be at least 8 characters long and contain at least one uppercase letter, one number, and one special character'
-      });
-    }
-
-    // Phone number validation
-    const phoneRegex = /^[0-9]{10}$/;
-
-    if (!phoneRegex.test(phone)) {
-      return res.status(400).json({
-        message:
-          'Phone number must contain exactly 10 digits and numbers only'
-      });
-    }
 
     const hashed = await bcrypt.hash(password, 10);
 
